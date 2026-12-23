@@ -15,6 +15,14 @@
   function dxfTextClean(str) {
     return String(str === null || str === undefined ? '' : str)
       .replace(/Ø/g, '%%c')
+      .replace(/°/g, '%%d')
+      .replace(/±/g, '%%p')
+      .replace(/[ÁÀÄÂ]/g, 'A').replace(/[áàäâ]/g, 'a')
+      .replace(/[ÉÈËÊ]/g, 'E').replace(/[éèëê]/g, 'e')
+      .replace(/[ÍÌÏÎ]/g, 'I').replace(/[íìïî]/g, 'i')
+      .replace(/[ÓÒÖÔ]/g, 'O').replace(/[óòöô]/g, 'o')
+      .replace(/[ÚÙÜÛ]/g, 'U').replace(/[úùüû]/g, 'u')
+      .replace(/Ñ/g, 'N').replace(/ñ/g, 'n')
       .replace(/[^\x20-\x7E]/g, '?');
   }
 

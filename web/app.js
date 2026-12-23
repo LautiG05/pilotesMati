@@ -25,7 +25,9 @@
     dragging: false,
     dragStartX: 0,
     dragStartY: 0,
-    dragMoved: false
+    dragMoved: false,
+    textDrag: null,
+    suppressSheetClick: false
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -299,7 +301,10 @@
       });
       stage.querySelectorAll('.pg-sheet-pile').forEach((g) => {
         g.addEventListener('click', (ev) => {
-          if (state.dragMoved) return;
+          if (state.dragMoved || state.suppressSheetClick) {
+            state.suppressSheetClick = false;
+            return;
+          }
           ev.stopPropagation();
           const pid = g.getAttribute('data-pile-id');
           const idx = state.piles.findIndex((x) => String(x.id).toUpperCase() === String(pid).toUpperCase());
@@ -315,7 +320,76 @@
         showGrid: state.showGrid
       });
     }
+    bindDraggableTexts();
     applyTransform();
+  }
+
+  /* --- Arrastre interactivo de textos, cotas, niveles y cuadros --- */
+  function findPileById(pid) {
+    if (!pid) return currentPile();
+    const target = String(pid).toUpperCase();
+    return state.piles.find((x) => String(x.id).toUpperCase() === target) || currentPile();
+  }
+
+  function svgScreenScale() {
+    const svg = $('#pg-main-svg');
+    if (svg && typeof svg.getScreenCTM === 'function') {
+      const ctm = svg.getScreenCTM();
+      if (ctm && ctm.a > 0 && ctm.d > 0) {
+        return { sx: ctm.a, sy: ctm.d };
+      }
+    }
+    const z = Math.max(0.05, state.zoom || 1);
+    return { sx: z, sy: z };
+  }
+
+  function bindDraggableTexts() {
+    const stage = $('#canvas-stage');
+    stage.querySelectorAll('.pg-draggable').forEach((el) => {
+      el.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const key = el.getAttribute('data-drag-key');
+        const pid = el.getAttribute('data-pile-id');
+        const pile = findPileById(pid);
+        if (!pile || !key) return;
+        const map = C.parseTextOffsets(pile.text_offsets);
+        const orig = map[key] || { dx: 0, dy: 0 };
+        const scale = svgScreenScale();
+        state.textDrag = {
+          el,
+          pile,
+          key,
+          map,
+          startX: e.clientX,
+          startY: e.clientY,
+          origDx: orig.dx,
+          origDy: orig.dy,
+          curDx: orig.dx,
+          curDy: orig.dy,
+          sx: scale.sx,
+          sy: scale.sy,
+          moved: false
+        };
+        el.classList.add('is-dragging');
+      });
+
+      el.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const key = el.getAttribute('data-drag-key');
+        const pid = el.getAttribute('data-pile-id');
+        const pile = findPileById(pid);
+        if (!pile || !key) return;
+        const map = C.parseTextOffsets(pile.text_offsets);
+        if (!map[key]) return;
+        delete map[key];
+        pile.text_offsets = C.serializeTextOffsets(map);
+        el.removeAttribute('transform');
+        toast('Etiqueta restaurada a su posición original');
+      });
+    });
   }
 
   function applyTransform() {
@@ -414,6 +488,16 @@
       vp.classList.add('dragging');
     });
     window.addEventListener('mousemove', (e) => {
+      if (state.textDrag) {
+        const td = state.textDrag;
+        const pxDx = e.clientX - td.startX;
+        const pxDy = e.clientY - td.startY;
+        if (Math.abs(pxDx) > 2 || Math.abs(pxDy) > 2) td.moved = true;
+        td.curDx = td.origDx + pxDx / td.sx;
+        td.curDy = td.origDy + pxDy / td.sy;
+        td.el.setAttribute('transform', `translate(${td.curDx.toFixed(1)}, ${td.curDy.toFixed(1)})`);
+        return;
+      }
       if (!state.dragging) return;
       const nx = e.clientX - state.dragStartX;
       const ny = e.clientY - state.dragStartY;
@@ -425,6 +509,21 @@
       applyTransform();
     });
     window.addEventListener('mouseup', () => {
+      if (state.textDrag) {
+        const td = state.textDrag;
+        td.el.classList.remove('is-dragging');
+        if (td.moved) {
+          if (Math.abs(td.curDx) > 0.05 || Math.abs(td.curDy) > 0.05) {
+            td.map[td.key] = { dx: td.curDx, dy: td.curDy };
+          } else {
+            delete td.map[td.key];
+          }
+          td.pile.text_offsets = C.serializeTextOffsets(td.map);
+          state.suppressSheetClick = true;
+          setTimeout(() => { state.suppressSheetClick = false; }, 120);
+        }
+        state.textDrag = null;
+      }
       state.dragging = false;
       vp.classList.remove('dragging');
     });
@@ -432,6 +531,29 @@
     $('#btn-zoom-in').addEventListener('click', () => { state.zoom = Math.min(4.5, state.zoom * 1.2); applyTransform(); });
     $('#btn-zoom-out').addEventListener('click', () => { state.zoom = Math.max(0.12, state.zoom / 1.2); applyTransform(); });
     $('#btn-zoom-fit').addEventListener('click', fitView);
+
+    $('#btn-reset-text').addEventListener('click', () => {
+      const p = currentPile();
+      if (!p) return;
+      const map = C.parseTextOffsets(p.text_offsets);
+      const prefix = state.viewMode === 'sheet' ? 'sh_' : '';
+      let removed = 0;
+      Object.keys(map).forEach((k) => {
+        const inSheet = k.startsWith('sh_');
+        if ((prefix && inSheet) || (!prefix && !inSheet)) {
+          delete map[k];
+          removed++;
+        }
+      });
+      if (!removed && Object.keys(map).length) {
+        p.text_offsets = '';
+        removed = 1;
+      } else {
+        p.text_offsets = C.serializeTextOffsets(map);
+      }
+      renderCanvas();
+      toast(removed ? `Etiquetas de ${p.id} restauradas` : `${p.id} no tiene textos movidos`);
+    });
 
     $('#btn-mode-single').addEventListener('click', () => {
       state.viewMode = 'single';
@@ -577,17 +699,82 @@
       toast(`DXF exportado: ${base}.dxf`);
     });
 
-    // Exportar SVG
-    $('#btn-export-svg').addEventListener('click', () => {
+    // Exportar imagen en formato JPG de alta resolucion
+    $('#btn-export-jpg').addEventListener('click', () => {
       const svg = $('#pg-main-svg');
       if (!svg) return;
-      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + svg.outerHTML;
+      const w = Math.max(1, Number(svg.getAttribute('width')) || 880);
+      const h = Math.max(1, Number(svg.getAttribute('height')) || 735);
+      const maxDim = Math.max(w, h);
+      const scale = Math.max(1, Math.min(2.5, 4096 / maxDim));
+      const outW = Math.round(w * scale);
+      const outH = Math.round(h * scale);
+
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(w));
+      clone.setAttribute('height', String(h));
+      clone.querySelectorAll('.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+
+      const svgXml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+
       const p = currentPile();
       const fname = state.viewMode === 'sheet'
-        ? 'lamina_pilotes.svg'
-        : `pilote_${p ? p.id : 'P1'}.svg`;
-      downloadText(fname, xml, 'image/svg+xml;charset=utf-8');
-      toast(`SVG exportado: ${fname}`);
+        ? 'lamina_pilotes.jpg'
+        : `pilote_${p ? p.id : 'P1'}.jpg`;
+      const bgFill = state.theme === 'light'
+        ? (state.viewMode === 'sheet' ? '#e2e8f0' : '#f8fafc')
+        : (state.viewMode === 'sheet' ? '#070a0e' : '#0d131a');
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = bgFill;
+          ctx.fillRect(0, 0, outW, outH);
+          ctx.drawImage(img, 0, 0, outW, outH);
+
+          const triggerDownload = (href) => {
+            const a = document.createElement('a');
+            a.href = href;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+
+          if (typeof canvas.toBlob === 'function') {
+            canvas.toBlob((blob) => {
+              if (!blob) {
+                triggerDownload(canvas.toDataURL('image/jpeg', 0.93));
+              } else {
+                const jpgUrl = URL.createObjectURL(blob);
+                triggerDownload(jpgUrl);
+                setTimeout(() => URL.revokeObjectURL(jpgUrl), 1000);
+              }
+              toast(`JPG exportado: ${fname} (${outW}×${outH}px)`);
+            }, 'image/jpeg', 0.93);
+          } else {
+            triggerDownload(canvas.toDataURL('image/jpeg', 0.93));
+            toast(`JPG exportado: ${fname} (${outW}×${outH}px)`);
+          }
+        } catch (err) {
+          toast('Error generando JPG: ' + err.message);
+        } finally {
+          URL.revokeObjectURL(svgUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(svgUrl);
+        toast('No se pudo convertir el plano a JPG en este navegador.');
+      };
+      img.src = svgUrl;
     });
 
     // Selector de preset del servidor
@@ -621,6 +808,15 @@
     $('#btn-close-settings').addEventListener('click', () => modal.classList.remove('open'));
     $('#btn-apply-settings').addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+    const cadModal = $('#autocad-modal');
+    if (cadModal) {
+      const closeCad = () => cadModal.classList.remove('open');
+      $('#btn-autocad-info').addEventListener('click', () => cadModal.classList.add('open'));
+      $('#btn-close-autocad').addEventListener('click', closeCad);
+      $('#btn-ok-autocad').addEventListener('click', closeCad);
+      cadModal.addEventListener('click', (e) => { if (e.target === cadModal) closeCad(); });
+    }
   }
 
   /* --- Comunicación con servidor local --- */

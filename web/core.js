@@ -159,7 +159,8 @@
       pos_y: '0',
       revision_tag: '',
       revision_note: '',
-      sheet_index: '1'
+      sheet_index: '1',
+      text_offsets: ''
     };
   }
 
@@ -412,6 +413,40 @@
     return out.join('\n') + '\n';
   }
 
+  function parseTextOffsets(str) {
+    const out = {};
+    if (!str || !String(str).trim()) return out;
+    for (const entry of String(str).split(';')) {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const col = trimmed.indexOf(':');
+      if (col <= 0) continue;
+      const key = trimmed.slice(0, col).trim();
+      const coords = trimmed.slice(col + 1).split(',');
+      if (coords.length < 2) continue;
+      const dx = toReal(coords[0], 0);
+      const dy = toReal(coords[1], 0);
+      if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+        out[key] = { dx, dy };
+      }
+    }
+    return out;
+  }
+
+  function serializeTextOffsets(map) {
+    const parts = [];
+    Object.keys(map || {}).sort().forEach((k) => {
+      const o = map[k];
+      if (!o) return;
+      const dx = toReal(o.dx, 0);
+      const dy = toReal(o.dy, 0);
+      if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+        parts.push(k.replace(/[;:]/g, '_') + ':' + dx.toFixed(1) + ',' + dy.toFixed(1));
+      }
+    });
+    return parts.join(';');
+  }
+
   function validatePile(pile) {
     const errors = [];
     const warnings = [];
@@ -567,6 +602,8 @@
     zoneAtDepth,
     parsePgd,
     serializePgd,
+    parseTextOffsets,
+    serializeTextOffsets,
     validatePile,
     validateLayout
   };

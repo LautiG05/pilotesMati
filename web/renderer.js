@@ -179,8 +179,19 @@
       parts.push(`<defs>${hatchInfo.defs}</defs>`);
     }
 
+    const dragPrefix = compact ? 'sh_' : '';
+    const textOffs = C.parseTextOffsets(pile.text_offsets);
+    const wrapDrag = (key, innerHtml) => {
+      const fullKey = dragPrefix + key;
+      const o = textOffs[fullKey];
+      const tr = (o && (Math.abs(o.dx) > 0.05 || Math.abs(o.dy) > 0.05))
+        ? ` transform="translate(${o.dx.toFixed(1)}, ${o.dy.toFixed(1)})"`
+        : '';
+      return `<g class="pg-draggable" data-drag-key="${esc(fullKey)}" data-pile-id="${esc(pile.id)}"${tr}>${innerHtml}</g>`;
+    };
+
     // Helpers SVG de cota y burbuja
-    const dimArrow = (x1, y1, x2, y2, text, side, offset) => {
+    const dimArrow = (x1, y1, x2, y2, text, side, offset, dragKey) => {
       if (!genDims) return;
       const isVert = Math.abs(x1 - x2) < 0.01;
       if (isVert) {
@@ -194,7 +205,8 @@
         parts.push(`<polygon points="${xd},${y1} ${xd - 2.3},${y1 + 5.5} ${xd + 2.3},${y1 + 5.5}"/>`);
         parts.push(`<polygon points="${xd},${y2} ${xd - 2.3},${y2 - 5.5} ${xd + 2.3},${y2 - 5.5}"/>`);
         const tx = side === 'L' ? xd - 5 : xd + 5;
-        parts.push(`<text x="${tx}" y="${ym}" transform="rotate(-90 ${tx} ${ym})" text-anchor="middle" stroke="none" font-family="${fontFamily}" font-size="${fs - 1}" font-weight="600">${esc(text)}</text>`);
+        const lbl = `<text x="${tx}" y="${ym}" transform="rotate(-90 ${tx} ${ym})" text-anchor="middle" stroke="none" font-family="${fontFamily}" font-size="${fs - 1}" font-weight="600">${esc(text)}</text>`;
+        parts.push(dragKey ? wrapDrag(dragKey, lbl) : lbl);
         parts.push(`</g>`);
       } else {
         const yd = y1 + offset;
@@ -205,48 +217,58 @@
         parts.push(`<line x1="${x1}" y1="${yd}" x2="${x2}" y2="${yd}" stroke-width="0.9"/>`);
         parts.push(`<polygon points="${x1},${yd} ${x1 + 5.5},${yd - 2.3} ${x1 + 5.5},${yd + 2.3}"/>`);
         parts.push(`<polygon points="${x2},${yd} ${x2 - 5.5},${yd - 2.3} ${x2 - 5.5},${yd + 2.3}"/>`);
-        parts.push(`<text x="${xm}" y="${yd - 4}" text-anchor="middle" stroke="none" font-family="${fontFamily}" font-size="${fs - 0.5}" font-weight="600">${esc(text)}</text>`);
+        const lbl = `<text x="${xm}" y="${yd - 4}" text-anchor="middle" stroke="none" font-family="${fontFamily}" font-size="${fs - 0.5}" font-weight="600">${esc(text)}</text>`;
+        parts.push(dragKey ? wrapDrag(dragKey, lbl) : lbl);
         parts.push(`</g>`);
       }
     };
 
+    const drawBubbleSvg = (bx, by, r, txt) =>
+      `<circle cx="${bx}" cy="${by}" r="${r}" fill="${pal.bubbleBg}" stroke="${pal.ref}" stroke-width="1.1"/>` +
+      `<text x="${bx}" y="${by + r * 0.36}" text-anchor="middle" fill="${pal.ref}" font-family="${fontFamily}" font-size="${Math.max(8, r * 1.05)}" font-weight="700">${esc(txt)}</text>`;
+
     const drawBubble = (bx, by, r, txt) => {
-      parts.push(`<circle cx="${bx}" cy="${by}" r="${r}" fill="${pal.bubbleBg}" stroke="${pal.ref}" stroke-width="1.1"/>`);
-      parts.push(`<text x="${bx}" y="${by + r * 0.36}" text-anchor="middle" fill="${pal.ref}" font-family="${fontFamily}" font-size="${Math.max(8, r * 1.05)}" font-weight="700">${esc(txt)}</text>`);
+      parts.push(drawBubbleSvg(bx, by, r, txt));
     };
 
-    const drawCallout = (ax, ay, ex, ey, label, markNum, dir) => {
+    const drawCallout = (ax, ay, ex, ey, label, markNum, dir, dragKey) => {
       if (!genRefs) return;
       const dSign = dir === 'L' ? -1 : 1;
       const endX = ex + dSign * 14;
-      parts.push(`<polyline points="${ax},${ay} ${ex},${ey} ${endX},${ey}" fill="none" stroke="${pal.ref}" stroke-width="0.85"/>`);
-      parts.push(`<circle cx="${ax}" cy="${ay}" r="2.1" fill="${pal.ref}"/>`);
+      const inner = [];
+      inner.push(`<polyline points="${ax},${ay} ${ex},${ey} ${endX},${ey}" fill="none" stroke="${pal.ref}" stroke-width="0.85"/>`);
+      inner.push(`<circle cx="${ax}" cy="${ay}" r="2.1" fill="${pal.ref}"/>`);
       let tx = endX + dSign * 5;
       if (markNum !== null && markNum !== undefined && String(markNum) !== '') {
         const br = compact ? 7.5 : 9;
         const bx = endX + dSign * (br + 1);
-        drawBubble(bx, ey, br, markNum);
+        inner.push(drawBubbleSvg(bx, ey, br, markNum));
         tx = bx + dSign * (br + 5);
       }
       const anchor = dSign === 1 ? 'start' : 'end';
-      parts.push(`<text x="${tx}" y="${ey + 3.5}" text-anchor="${anchor}" fill="${pal.text}" font-family="${fontFamily}" font-size="${fs - 0.5}" font-weight="600">${esc(label)}</text>`);
+      inner.push(`<text x="${tx}" y="${ey + 3.5}" text-anchor="${anchor}" fill="${pal.text}" font-family="${fontFamily}" font-size="${fs - 0.5}" font-weight="600">${esc(label)}</text>`);
+      parts.push(dragKey ? wrapDrag(dragKey, inner.join('')) : inner.join(''));
     };
 
-    const drawDatum = (x, y, label) => {
+    const drawDatum = (x, y, label, dragKey) => {
       if (!label) return;
       const s = compact ? 6 : 7.5;
-      parts.push(`<polygon points="${x},${y} ${x - s},${y - s} ${x + s},${y - s}" fill="none" stroke="${pal.ref}" stroke-width="0.95"/>`);
-      parts.push(`<line x1="${x - s - 4}" y1="${y}" x2="${x + s + 4}" y2="${y}" stroke="${pal.ref}" stroke-width="0.8"/>`);
-      parts.push(`<text x="${x + s + 5}" y="${y - 2}" fill="${pal.text}" font-family="${fontFamily}" font-size="${fs - 1}" font-weight="600">${esc(label)}</text>`);
+      const inner =
+        `<polygon points="${x},${y} ${x - s},${y - s} ${x + s},${y - s}" fill="none" stroke="${pal.ref}" stroke-width="0.95"/>` +
+        `<line x1="${x - s - 4}" y1="${y}" x2="${x + s + 4}" y2="${y}" stroke="${pal.ref}" stroke-width="0.8"/>` +
+        `<text x="${x + s + 5}" y="${y - 2}" fill="${pal.text}" font-family="${fontFamily}" font-size="${fs - 1}" font-weight="600">${esc(label)}</text>`;
+      parts.push(dragKey ? wrapDrag(dragKey, inner) : inner);
     };
 
-    const drawViewTitle = (x, y, num, title, scaleStr) => {
+    const drawViewTitle = (x, y, num, title, scaleStr, dragKey) => {
       const r = compact ? 9 : 11;
-      drawBubble(x, y, r, num);
       const lineLen = Math.max(85, title.length * (compact ? 5.6 : 6.6));
-      parts.push(`<line x1="${x + r + 4}" y1="${y}" x2="${x + r + 4 + lineLen}" y2="${y}" stroke="${pal.text}" stroke-width="1"/>`);
-      parts.push(`<text x="${x + r + 6}" y="${y - 4}" fill="${pal.text}" font-family="${fontFamily}" font-size="${compact ? 9.5 : 11}" font-weight="700">${esc(title)}</text>`);
-      parts.push(`<text x="${x + r + 6}" y="${y + (compact ? 11 : 12.5)}" fill="${pal.subText}" font-family="${fontFamily}" font-size="${compact ? 8.5 : 9.5}">${esc(scaleStr)}</text>`);
+      const inner =
+        drawBubbleSvg(x, y, r, num) +
+        `<line x1="${x + r + 4}" y1="${y}" x2="${x + r + 4 + lineLen}" y2="${y}" stroke="${pal.text}" stroke-width="1"/>` +
+        `<text x="${x + r + 6}" y="${y - 4}" fill="${pal.text}" font-family="${fontFamily}" font-size="${compact ? 9.5 : 11}" font-weight="700">${esc(title)}</text>` +
+        `<text x="${x + r + 6}" y="${y + (compact ? 11 : 12.5)}" fill="${pal.subText}" font-family="${fontFamily}" font-size="${compact ? 8.5 : 9.5}">${esc(scaleStr)}</text>`;
+      parts.push(dragKey ? wrapDrag(dragKey, inner) : inner);
     };
 
     const drawCutMarker = (yCut, letter) => {
@@ -278,7 +300,7 @@
         parts.push(`<polyline points="${xL},${yTop} ${xL},${yProj} ${xR},${yProj} ${xR},${yTop}" fill="none" stroke="${pal.projStroke}" stroke-width="1.15" stroke-dasharray="6,4"/>`);
         parts.push(`<line x1="${xL - dPx * 0.28}" y1="${yProj}" x2="${xR + dPx * 0.75}" y2="${yProj}" stroke="${pal.projStroke}" stroke-width="0.9" stroke-dasharray="6,4"/>`);
         if (pile.top_proj_label && !compact) {
-          parts.push(`<text x="${xR + 10}" y="${yProj + topProjPx * 0.48 + 3}" fill="${pal.subText}" font-family="${fontFamily}" font-size="${fs - 2}" font-style="italic">${esc(pile.top_proj_label)}</text>`);
+          parts.push(wrapDrag('proj_lbl', `<text x="${xR + 10}" y="${yProj + topProjPx * 0.48 + 3}" fill="${pal.subText}" font-family="${fontFamily}" font-size="${fs - 2}" font-style="italic">${esc(pile.top_proj_label)}</text>`));
         }
       }
 
@@ -358,12 +380,12 @@
           const zLabel = idx === 0
             ? C.fmtLenCm(z.length, settings) + ' (MIN.)'
             : 'L=' + C.fmtLenCm(z.length, settings);
-          dimArrow(xR, yCur, xR, zBot, zLabel, 'R', 28);
+          dimArrow(xR, yCur, xR, zBot, zLabel, 'R', 28, `dim_zone_${idx}`);
           drawCallout(
             xR - dPx * 0.14, zMid,
             xR + 58, zMid,
             `${z.type} Ø${C.fmtNum(z.diam, 0)} c/${C.fmtNum(z.pitch, 0)}`,
-            z.mark, 'R'
+            z.mark, 'R', `zone_call_${idx}`
           );
         }
         yCur = zBot;
@@ -388,7 +410,7 @@
           ? Math.min(yBarBot - 22, yTop + zones[0].length * sy + 30)
           : (yBarTop + yBarBot) / 2;
         if (yBarLbl < yTop + 16) yBarLbl = (yTop + yBase) / 2;
-        drawCallout(xR - dPx * 0.22, yBarLbl, xR + 58, yBarLbl, `${barQty}Ø${C.fmtNum(barDiamMm, 0)}`, barMark, 'R');
+        drawCallout(xR - dPx * 0.22, yBarLbl, xR + 58, yBarLbl, `${barQty}Ø${C.fmtNum(barDiamMm, 0)}`, barMark, 'R', 'long_call');
       }
 
       // Marcas de corte A-A y B-B
@@ -402,23 +424,23 @@
       }
 
       // Cotas principales
-      dimArrow(xL, yTop, xL, yBase, 'L=' + C.fmtLenCm(lCm, settings), 'L', compact ? -28 : -44);
+      dimArrow(xL, yTop, xL, yBase, 'L=' + C.fmtLenCm(lCm, settings), 'L', compact ? -28 : -44, 'dim_len');
       if (topProjPx > 0) {
-        dimArrow(xL, yProj, xL, yTop, C.fmtNum(topProjCm, 0), 'L', compact ? -28 : -44);
+        dimArrow(xL, yProj, xL, yTop, C.fmtNum(topProjCm, 0), 'L', compact ? -28 : -44, 'dim_proj');
       }
       if (topAnchCm > 0 && topProjPx > 0 && !compact) {
-        dimArrow(xR, yBarTop, xR, yTop, C.fmtNum(topAnchCm, 0), 'R', 28);
+        dimArrow(xR, yBarTop, xR, yTop, C.fmtNum(topAnchCm, 0), 'R', 28, 'dim_top_anch');
       }
       if (botSetCm > 0) {
-        dimArrow(xR, yBarBot, xR, yBase, C.fmtNum(botSetCm, 0), 'R', compact ? 22 : 28);
+        dimArrow(xR, yBarBot, xR, yBase, C.fmtNum(botSetCm, 0), 'R', compact ? 22 : 28, 'dim_bot_set');
       }
       if (headProtCm > 0 && !compact) {
-        dimArrow(xL, yTop, xL, yTop + headProtPx, 'PC=' + C.fmtNum(headProtCm, 0), 'L', -68);
+        dimArrow(xL, yTop, xL, yTop + headProtPx, 'PC=' + C.fmtNum(headProtCm, 0), 'L', -68, 'dim_head_prot');
       }
       if (embedBotCm > 0 && !compact) {
-        dimArrow(xL, yBase - embedBotPx, xL, yBase, 'EMP=' + C.fmtNum(embedBotCm, 0), 'L', -68);
+        dimArrow(xL, yBase - embedBotPx, xL, yBase, 'EMP=' + C.fmtNum(embedBotCm, 0), 'L', -68, 'dim_embed_bot');
       }
-      dimArrow(xL, yBase, xR, yBase, C.fmtDiamCm(dCm, settings), 'B', compact ? 22 : 30);
+      dimArrow(xL, yBase, xR, yBase, C.fmtDiamCm(dCm, settings), 'B', compact ? 22 : 30, 'dim_diam');
 
       // Niveles (NTN / elevaciones)
       const pref = String(pile.elev_prefix || '').trim();
@@ -428,15 +450,15 @@
         return pref ? `${pref} ${s}` : s;
       };
       if (!compact) {
-        drawDatum(xR + 28, yTop, fmtElev(pile.elev_top));
-        drawDatum(xR + 28, yBase, fmtElev(pile.elev_bot));
+        drawDatum(xR + 28, yTop, fmtElev(pile.elev_top), 'datum_top');
+        drawDatum(xR + 28, yBase, fmtElev(pile.elev_bot), 'datum_bot');
         if (topProjCm > 0 && String(pile.elev_top || '').trim() !== '') {
           const eTop = C.toReal(pile.elev_top, NaN);
           if (isFinite(eTop)) {
             const pVal = String(pile.elev_unit_mode || 'M').toUpperCase() === 'CM'
               ? C.fmtNum(eTop + topProjCm, 0)
               : (eTop + topProjCm / 100).toFixed(2);
-            drawDatum(xR + 28, yProj, fmtElev(pVal));
+            drawDatum(xR + 28, yProj, fmtElev(pVal), 'datum_proj');
           }
         }
       }
@@ -446,11 +468,13 @@
       if (revTag) {
         const rx = compact ? xR + 45 : xR + 150;
         const ry = Math.max(46, yProj - 14);
-        parts.push(`<polygon points="${rx},${ry - 13} ${rx - 12},${ry + 8} ${rx + 12},${ry + 8}" fill="none" stroke="${pal.revColor}" stroke-width="1.6"/>`);
-        parts.push(`<text x="${rx}" y="${ry + 4.5}" text-anchor="middle" fill="${pal.revColor}" font-family="${fontFamily}" font-size="10" font-weight="700">${esc(revTag)}</text>`);
+        let revHtml =
+          `<polygon points="${rx},${ry - 13} ${rx - 12},${ry + 8} ${rx + 12},${ry + 8}" fill="none" stroke="${pal.revColor}" stroke-width="1.6"/>` +
+          `<text x="${rx}" y="${ry + 4.5}" text-anchor="middle" fill="${pal.revColor}" font-family="${fontFamily}" font-size="10" font-weight="700">${esc(revTag)}</text>`;
         if (pile.revision_note && !compact) {
-          parts.push(`<text x="${rx + 18}" y="${ry + 3}" fill="${pal.revColor}" font-family="${fontFamily}" font-size="${fs - 1.5}" font-weight="600">${esc(pile.revision_note)}</text>`);
+          revHtml += `<text x="${rx + 18}" y="${ry + 3}" fill="${pal.revColor}" font-family="${fontFamily}" font-size="${fs - 1.5}" font-weight="600">${esc(pile.revision_note)}</text>`;
         }
+        parts.push(wrapDrag('rev_tag', revHtml));
       }
 
       // Titulo vista longitudinal
@@ -459,7 +483,8 @@
         yBase + (compact ? 62 : 76),
         vNum++,
         compact ? `PILOTE ${pile.id} (${C.fmtDiamCm(dCm, settings)})` : `VISTA LONGITUDINAL - PILOTES ${pile.id} (${C.fmtDiamCm(dCm, settings)})`,
-        `ESC. 1:${C.fmtNum(scLong, 0)}`
+        `ESC. 1:${C.fmtNum(scLong, 0)}`,
+        'title_long'
       );
     }
 
@@ -475,10 +500,12 @@
       const sDiam = pile.sep_diam_cm ? `${pile.sep_diam_cm} cm` : '-';
       const sMark = String(pile.sep_mark || '').trim();
       const sNote = String(pile.sep_note || 'SEPARADORES').trim();
-      parts.push(`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${pal.boxBg}" stroke="${pal.frame}" stroke-width="1"/>`);
-      parts.push(`<text x="${bx + 10}" y="${by + 18}" fill="${pal.text}" font-family="${fontFamily}" font-size="10.5" font-weight="600">- ${esc(perLvl)} ${esc(sNote)} CADA ${esc(spacM)} m.</text>`);
-      parts.push(`<text x="${bx + 10}" y="${by + 36}" fill="${pal.text}" font-family="${fontFamily}" font-size="10.5" font-weight="600">- ${esc(perPile)} ${esc(sNote)} POR PILOTE.</text>`);
-      parts.push(`<text x="${bx + 10}" y="${by + 54}" fill="${pal.subText}" font-family="${fontFamily}" font-size="10">- DIM./REF.: ${esc(sDiam)}${sMark ? ' (' + esc(sMark) + ')' : ''}</text>`);
+      parts.push(wrapDrag('sep_box',
+        `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${pal.boxBg}" stroke="${pal.frame}" stroke-width="1"/>` +
+        `<text x="${bx + 10}" y="${by + 18}" fill="${pal.text}" font-family="${fontFamily}" font-size="10.5" font-weight="600">- ${esc(perLvl)} ${esc(sNote)} CADA ${esc(spacM)} m.</text>` +
+        `<text x="${bx + 10}" y="${by + 36}" fill="${pal.text}" font-family="${fontFamily}" font-size="10.5" font-weight="600">- ${esc(perPile)} ${esc(sNote)} POR PILOTE.</text>` +
+        `<text x="${bx + 10}" y="${by + 54}" fill="${pal.subText}" font-family="${fontFamily}" font-size="10">- DIM./REF.: ${esc(sDiam)}${sMark ? ' (' + esc(sMark) + ')' : ''}</text>`
+      ));
     }
 
     // 3. CUADRO DE CANTIDAD
@@ -487,8 +514,10 @@
       const qy = yBase + (compact ? 6 : 8);
       const qw = compact ? 112 : 142;
       const qh = compact ? 26 : 32;
-      parts.push(`<rect x="${qx}" y="${qy}" width="${qw}" height="${qh}" fill="${pal.boxBg}" stroke="${pal.frame}" stroke-width="1.2"/>`);
-      parts.push(`<text x="${qx + qw / 2}" y="${qy + qh / 2 + 4}" text-anchor="middle" fill="${pal.text}" font-family="${fontFamily}" font-size="${compact ? 10 : 12.5}" font-weight="700">CANTIDAD: ${esc(pile.qty || '1')}</text>`);
+      parts.push(wrapDrag('qty_box',
+        `<rect x="${qx}" y="${qy}" width="${qw}" height="${qh}" fill="${pal.boxBg}" stroke="${pal.frame}" stroke-width="1.2"/>` +
+        `<text x="${qx + qw / 2}" y="${qy + qh / 2 + 4}" text-anchor="middle" fill="${pal.text}" font-family="${fontFamily}" font-size="${compact ? 10 : 12.5}" font-weight="700">CANTIDAD: ${esc(pile.qty || '1')}</text>`
+      ));
     }
 
     // 4. CORTES TRANSVERSALES A-A y B-B
@@ -554,15 +583,15 @@
       if (!compact) {
         const coreDCm = Math.max(0, dCm - 2 * covCm);
         const transWord = zone.type === 'ESPIRAL' ? 'Espiral ' : 'Estribo ';
-        dimArrow(sxCenter, syCenter - sCoreR, sxCenter, syCenter + sCoreR, transWord + C.fmtDiamCm(coreDCm, settings), 'L', -secR - 22);
-        dimArrow(sxCenter, syCenter - secR, sxCenter, syCenter + secR, C.fmtDiamCm(dCm, settings), 'L', -secR - 46);
+        dimArrow(sxCenter, syCenter - sCoreR, sxCenter, syCenter + sCoreR, transWord + C.fmtDiamCm(coreDCm, settings), 'L', -secR - 22, `dim_sec_${secTag}_core`);
+        dimArrow(sxCenter, syCenter - secR, sxCenter, syCenter + secR, C.fmtDiamCm(dCm, settings), 'L', -secR - 46, `dim_sec_${secTag}_diam`);
 
         // Llamadas
         drawCallout(
           sxCenter + sCoreR * 0.25, syCenter - sCoreR * 0.96,
           sxCenter + secR * 0.55, syCenter - secR - 22,
           `${zone.type} Ø${C.fmtNum(zone.diam, 0)} c/${C.fmtNum(zone.pitch, 0)}`,
-          zone.mark, 'R'
+          zone.mark, 'R', `sec_${secTag}_trans`
         );
         if (sBarQty > 0) {
           const radA = 10 * Math.PI / 180;
@@ -570,7 +599,7 @@
             sxCenter + sRingR * Math.cos(radA), syCenter - sRingR * Math.sin(radA),
             sxCenter + secR + 24, syCenter - sRingR * Math.sin(radA),
             `${sBarQty}Ø${C.fmtNum(sBarDiamMm, 0)}`,
-            sBarMark, 'R'
+            sBarMark, 'R', `sec_${secTag}_long`
           );
         }
         if (sExQty > 0 && sExDiamMm > 0) {
@@ -578,11 +607,11 @@
             sxCenter + sRingR * 0.45, syCenter + sRingR * 0.45,
             sxCenter + secR + 24, syCenter + secR * 0.65,
             `${sExQty}Ø${C.fmtNum(sExDiamMm, 0)} (adic.)`,
-            sExMark, 'R'
+            sExMark, 'R', `sec_${secTag}_extra`
           );
         }
       } else {
-        parts.push(`<text x="${sxCenter}" y="${syCenter + secR + 14}" text-anchor="middle" fill="${pal.subText}" font-family="${fontFamily}" font-size="8.5">${secTag}-${secTag}: ${sBarQty}Ø${C.fmtNum(sBarDiamMm, 0)}</text>`);
+        parts.push(wrapDrag(`sec_${secTag}_lbl`, `<text x="${sxCenter}" y="${syCenter + secR + 14}" text-anchor="middle" fill="${pal.subText}" font-family="${fontFamily}" font-size="8.5">${secTag}-${secTag}: ${sBarQty}Ø${C.fmtNum(sBarDiamMm, 0)}</text>`));
       }
 
       if (!compact) {
@@ -591,7 +620,8 @@
           syCenter + secR + 36,
           vNum++,
           `CORTE ${secTag}-${secTag}`,
-          `ESC. 1:${C.fmtNum(scSec, 0)}`
+          `ESC. 1:${C.fmtNum(scSec, 0)}`,
+          `sec_${secTag}_title`
         );
       }
     };

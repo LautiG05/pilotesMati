@@ -288,6 +288,18 @@ html, body {
   display: block;
   box-shadow: 0 10px 35px rgba(0, 0, 0, 0.45);
 }
+.pg-draggable {
+  cursor: move;
+  transition: opacity 0.1s;
+}
+.pg-draggable:hover {
+  opacity: 0.85;
+  filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.7));
+}
+.pg-draggable.is-dragging {
+  opacity: 0.92;
+  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.95));
+}
 .canvas-hint {
   position: absolute;
   bottom: 8px;

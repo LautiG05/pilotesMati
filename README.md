@@ -115,7 +115,7 @@ Se abrirá automáticamente en `http://127.0.0.1:8080/` (se puede cambiar el pue
 2. **Guardar / Exportar**:
    - **Guardar `.pgd`**: guarda directo en `PilotesGen.bundle\Contents\presets\` para importarlo al instante desde AutoCAD (`PILOTES`).
    - **`↓ .dxf`**: genera un plano DXF editable (R12) con capas `PIL-*` en escala 1:1 real (`cm`, `m` o `mm`).
-   - **`↓ .svg`**: descarga la vista actual o la lámina completa con rótulo.
+   - **`↓ .jpg`**: descarga la vista actual o la lámina completa con rótulo en imagen JPG de alta resolución (incluyendo textos movidos manualmente).
 3. **Desde AutoCAD**: ejecutás `PILOTES` e importás el `.pgd` para obtener geometría paramétrica nativa (NOD/XRecord/XData, cotas nativas, Viewports de Layout y preservación de offsets manuales).
 
 ---

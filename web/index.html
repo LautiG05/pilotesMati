@@ -26,7 +26,8 @@
     <div class="toolbar-group">
       <button id="btn-export-pgd" class="btn" title="Descargar archivo .pgd compatible con PilotesGen.bundle en AutoCAD">↓ .pgd</button>
       <button id="btn-export-dxf" class="btn btn-primary" title="Exportar plano editable DXF (R12) con capas PIL-*">↓ .dxf</button>
-      <button id="btn-export-svg" class="btn" title="Descargar la vista actual en SVG">↓ .svg</button>
+      <button id="btn-export-jpg" class="btn" title="Descargar la vista actual como imagen JPG de alta resolución">↓ .jpg</button>
+      <button id="btn-autocad-info" class="btn" title="Cómo usar este proyecto en AutoCAD y en la Web">AutoCAD</button>
       <button id="btn-settings" class="btn" title="Configuración global de unidades, capas y lámina">⚙ Lámina</button>
     </div>
   </header>
@@ -65,6 +66,7 @@
           <span id="zoom-label" style="min-width:44px;text-align:center;font-size:11px;color:var(--text-muted)">100%</span>
           <button id="btn-zoom-in" class="btn btn-sm">+</button>
           <button id="btn-zoom-fit" class="btn btn-sm">Ajustar</button>
+          <button id="btn-reset-text" class="btn btn-sm" title="Volver todas las etiquetas y textos arrastrados a su posición original">↺ Textos</button>
           <button id="btn-toggle-grid" class="btn btn-sm active">Grilla</button>
           <button id="btn-toggle-theme" class="btn btn-sm">Tema claro</button>
         </div>
@@ -72,7 +74,7 @@
 
       <div id="canvas-viewport" class="canvas-viewport">
         <div id="canvas-stage" class="canvas-stage"></div>
-        <div class="canvas-hint">Rueda: zoom · Arrastrar: paneo · En lámina: clic para editar tipología</div>
+        <div class="canvas-hint">Rueda: zoom · Arrastrar fondo: paneo · Arrastrar texto: mover etiqueta (doble clic: centrar)</div>
       </div>
 
       <div id="validation-bar" class="validation-bar"></div>
@@ -488,6 +490,39 @@
       </div>
       <div class="modal-foot">
         <button id="btn-apply-settings" class="btn btn-primary">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Web ↔ AutoCAD -->
+  <div id="autocad-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:560px">
+      <div class="modal-head">
+        <span>Usar PilotesGen en Web y en AutoCAD</span>
+        <button id="btn-close-autocad" class="btn btn-sm">✕</button>
+      </div>
+      <div class="modal-body" style="line-height:1.5;font-size:12.5px">
+        <p style="margin-top:0">Este mismo proyecto funciona tanto desde el <strong>navegador (Web)</strong> como de forma <strong>nativa dentro de AutoCAD</strong> (<code>PilotesGen.bundle</code>), compartiendo el archivo <code>.pgd</code>:</p>
+        <div class="section-label">1. Desde la Web → hacia AutoCAD</div>
+        <ul style="margin:4px 0 10px 18px;padding:0">
+          <li><strong>Opción rápida (DXF):</strong> hacé clic en <strong>↓ .dxf</strong> y abrí el archivo directo en AutoCAD (capas <code>PIL-*</code>, escala 1:1 real).</li>
+          <li><strong>Opción paramétrica (.pgd):</strong> descargá o guardá el archivo <strong>.pgd</strong>. En AutoCAD ejecutá <code>PILOTES</code> → importá el <code>.pgd</code> para generar geometría, cotas nativas, Layouts y Viewports editables.</li>
+        </ul>
+        <div class="section-label">2. Desde AutoCAD → hacia la Web</div>
+        <ul style="margin:4px 0 10px 18px;padding:0">
+          <li>Desde <code>PILOTES</code> en AutoCAD exportá tus tipologías a <strong>.pgd</strong>.</li>
+          <li>En la Web hacé clic en <strong>Importar</strong> para seguir editando, exportar imágenes <strong>.jpg</strong> o compartirlas.</li>
+        </ul>
+        <div class="section-label">3. Mover textos (en Web y AutoCAD)</div>
+        <ul style="margin:4px 0 10px 18px;padding:0">
+          <li><strong>En Web:</strong> arrastrá cualquier etiqueta, cota, nivel, título o cuadro directamente sobre el plano. Doble clic en una etiqueta la centra; <strong>↺ Textos</strong> reinicia todas. Los desplazamientos se guardan en el <code>.pgd</code> y se reflejan al descargar <strong>.jpg</strong>.</li>
+          <li><strong>En AutoCAD:</strong> mové cualquier texto o cota con los grips nativos; al editar parámetros con <code>PILOTE_EDITAR</code> o <code>PILOTE_ACTUALIZAR</code>, el plugin preserva tus posiciones manuales.</li>
+        </ul>
+        <div class="section-label">4. Instalación del plugin en AutoCAD (Windows)</div>
+        <p style="margin:4px 0 0;color:var(--text-muted)">Descargá la carpeta del proyecto desde el repositorio, descomprimila y ejecutá en PowerShell:<br><code>powershell -ExecutionPolicy Bypass -File install.ps1</code></p>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-ok-autocad" class="btn btn-primary">Entendido</button>
       </div>
     </div>
   </div>

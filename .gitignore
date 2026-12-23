@@ -1,0 +1,18 @@
+# Salidas generadas localmente
+exports/
+
+# Temporales de AutoCAD
+*.bak
+*.dwl
+*.dwl2
+*.sv$
+*.ac$
+acad.err
+
+# Sistema operativo / editores
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.log

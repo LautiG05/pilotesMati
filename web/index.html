@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PilotesGen Web — Generador Paramétrico de Planos de Pilotes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">PG</div>
+      <div>
+        PilotesGen Web
+        <small><span id="server-dot" class="status-dot offline"></span> <span id="server-label">Conectando…</span></small>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <select id="preset-select" class="preset-select" title="Presets .pgd compartidos con AutoCAD"></select>
+      <button id="btn-save-server" class="btn btn-success" title="Guardar cambios directamente en la carpeta presets/ para usar en AutoCAD">Guardar .pgd</button>
+      <button id="btn-import-pgd" class="btn" title="Importar archivo .pgd desde tu PC">Importar</button>
+      <input id="file-import-pgd" type="file" accept=".pgd,.txt" hidden>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-export-pgd" class="btn" title="Descargar archivo .pgd compatible con PilotesGen.bundle en AutoCAD">↓ .pgd</button>
+      <button id="btn-export-dxf" class="btn btn-primary" title="Exportar plano editable DXF (R12) con capas PIL-*">↓ .dxf</button>
+      <button id="btn-export-svg" class="btn" title="Descargar la vista actual en SVG">↓ .svg</button>
+      <button id="btn-settings" class="btn" title="Configuración global de unidades, capas y lámina">⚙ Lámina</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Lista izquierda de tipologías -->
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div class="sidebar-title">
+          <span>Tipologías</span>
+          <span id="pile-count-badge" class="badge badge-ok">0</span>
+        </div>
+        <input id="search-piles" class="search-input" type="text" placeholder="Buscar por ID o descripción…">
+      </div>
+      <div id="pile-list" class="pile-list"></div>
+      <div class="sidebar-actions">
+        <button id="btn-new-pile" class="btn btn-sm btn-primary">+ Nuevo</button>
+        <button id="btn-dup-pile" class="btn btn-sm">Duplicar</button>
+        <button id="btn-del-pile" class="btn btn-sm btn-danger">Borrar</button>
+      </div>
+      <div class="sidebar-summary">
+        <span id="summary-types">0 tipos</span>
+        <span id="summary-total">0 pilotes</span>
+      </div>
+    </aside>
+
+    <!-- Visor central SVG + validación -->
+    <section class="center-pane">
+      <div class="canvas-bar">
+        <div class="toolbar-group">
+          <button id="btn-mode-single" class="btn btn-sm active">Vista Individual</button>
+          <button id="btn-mode-sheet" class="btn btn-sm">Lámina Completa</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="btn-zoom-out" class="btn btn-sm">−</button>
+          <span id="zoom-label" style="min-width:44px;text-align:center;font-size:11px;color:var(--text-muted)">100%</span>
+          <button id="btn-zoom-in" class="btn btn-sm">+</button>
+          <button id="btn-zoom-fit" class="btn btn-sm">Ajustar</button>
+          <button id="btn-toggle-grid" class="btn btn-sm active">Grilla</button>
+          <button id="btn-toggle-theme" class="btn btn-sm">Tema claro</button>
+        </div>
+      </div>
+
+      <div id="canvas-viewport" class="canvas-viewport">
+        <div id="canvas-stage" class="canvas-stage"></div>
+        <div class="canvas-hint">Rueda: zoom · Arrastrar: paneo · En lámina: clic para editar tipología</div>
+      </div>
+
+      <div id="validation-bar" class="validation-bar"></div>
+    </section>
+
+    <!-- Editor derecho de 5 pestañas -->
+    <aside class="editor">
+      <div class="editor-header">
+        <h2><span id="editor-swatch" class="pile-swatch" style="height:16px"></span> <span id="editor-title">Pilote P1</span></h2>
+        <span id="editor-val-badge" class="badge badge-ok">OK</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="geom">Geometría</button>
+        <button class="tab-btn" data-tab="long">Longit.</button>
+        <button class="tab-btn" data-tab="trans">Transv.</button>
+        <button class="tab-btn" data-tab="sep">Separad.</button>
+        <button class="tab-btn" data-tab="view">Vista</button>
+      </nav>
+      <div class="tab-body">
+        <!-- TAB 1: GEOMETRIA -->
+        <div class="tab-pane active" data-pane="geom">
+          <div class="section-label">Identificación</div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-id">ID Tipología</label>
+              <input id="f-id" data-key="id" type="text">
+            </div>
+            <div class="field">
+              <label for="f-qty">Cantidad (un.)</label>
+              <input id="f-qty" data-key="qty" type="number" min="1" step="1">
+            </div>
+            <div class="field form-full">
+              <label for="f-desc">Descripción</label>
+              <input id="f-desc" data-key="description" type="text">
+            </div>
+          </div>
+
+          <div class="section-label">Dimensiones principales</div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-diam">Diámetro Ø (cm)</label>
+              <input id="f-diam" data-key="diameter_cm" type="number" min="1" step="1">
+            </div>
+            <div class="field">
+              <label for="f-len">Longitud L (cm)</label>
+              <input id="f-len" data-key="length_cm" type="number" min="1" step="10">
+            </div>
+            <div class="field">
+              <label for="f-top-proj">Proyección sup. (cm)</label>
+              <input id="f-top-proj" data-key="top_proj_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label for="f-top-anch">Anclaje sup. (cm)</label>
+              <input id="f-top-anch" data-key="top_anch_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field form-full">
+              <label for="f-top-proj-lbl">Etiqueta proyección</label>
+              <input id="f-top-proj-lbl" data-key="top_proj_label" type="text">
+            </div>
+            <div class="field">
+              <label for="f-bot-set">Retiro inf. arm. (cm)</label>
+              <input id="f-bot-set" data-key="bot_setback_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label for="f-head-prot">Prot. cabeza (cm)</label>
+              <input id="f-head-prot" data-key="head_prot_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label for="f-embed-bot">Empotramiento inf. (cm)</label>
+              <input id="f-embed-bot" data-key="embed_bot_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label for="f-top-hook">Gancho sup. (cm)</label>
+              <input id="f-top-hook" data-key="top_hook_cm" type="number" min="0" step="5">
+            </div>
+          </div>
+
+          <div class="section-label">Niveles / Cotas</div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-elev-top">Nivel superior</label>
+              <input id="f-elev-top" data-key="elev_top" type="text">
+            </div>
+            <div class="field">
+              <label for="f-elev-bot">Nivel inferior</label>
+              <input id="f-elev-bot" data-key="elev_bot" type="text">
+            </div>
+            <div class="field">
+              <label for="f-elev-pref">Prefijo (ej: NTN)</label>
+              <input id="f-elev-pref" data-key="elev_prefix" type="text">
+            </div>
+            <div class="field">
+              <label for="f-elev-unit">Unidad nivel</label>
+              <select id="f-elev-unit" data-key="elev_unit_mode">
+                <option value="M">Metros (M)</option>
+                <option value="CM">Centímetros (CM)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: LONGITUDINAL -->
+        <div class="tab-pane" data-pane="long">
+          <div class="section-label">Armadura principal (Corte A-A y alzado)</div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-lqty">Cant. barras</label>
+              <input id="f-lqty" data-key="long_qty" type="number" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="f-ldiam">Diámetro (mm)</label>
+              <input id="f-ldiam" data-key="long_diam_mm" type="number" min="4" step="1">
+            </div>
+            <div class="field">
+              <label for="f-cover">Recubrimiento (cm)</label>
+              <input id="f-cover" data-key="cover_cm" type="number" min="0" step="0.5">
+            </div>
+            <div class="field">
+              <label for="f-lmark">Marca (burbuja)</label>
+              <input id="f-lmark" data-key="long_mark" type="number" min="1" step="1">
+            </div>
+            <div class="field">
+              <label for="f-ltot">Long. total (0=auto)</label>
+              <input id="f-ltot" data-key="long_total_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label for="f-bhk">Gancho inf. (cm)</label>
+              <input id="f-bhk" data-key="bot_anch_cm" type="number" min="0" step="5">
+            </div>
+          </div>
+
+          <div class="section-label">Distribución en sección</div>
+          <div class="form-grid">
+            <div class="field form-full">
+              <label for="f-lmode">Modo distribución</label>
+              <select id="f-lmode" data-key="long_sec_mode">
+                <option value="UNIFORME">Uniforme (automático)</option>
+                <option value="MANUAL">Manual por ángulos</option>
+              </select>
+            </div>
+            <div class="field form-full">
+              <label for="f-ang-aa">Ángulos A-A (grados, sep. por coma)</label>
+              <input id="f-ang-aa" data-key="long_angles_aa" type="text" placeholder="ej: 90,50,10,330,...">
+            </div>
+            <div class="field form-full">
+              <label for="f-ang-bb">Ángulos B-B (vacío = igual A-A)</label>
+              <input id="f-ang-bb" data-key="long_angles_bb" type="text" placeholder="ej: 90,180,270,0">
+            </div>
+          </div>
+
+          <div class="section-label">Corte B-B independiente</div>
+          <label class="check-item" style="margin-bottom:8px">
+            <input type="checkbox" data-key="bb_diff_enabled">
+            Usar configuración distinta en Corte B-B
+          </label>
+          <div class="form-grid">
+            <div class="field">
+              <label>Cant. barras B-B</label>
+              <input data-key="bb_long_qty" type="number" min="0" step="1">
+            </div>
+            <div class="field">
+              <label>Diámetro B-B (mm)</label>
+              <input data-key="bb_long_diam_mm" type="number" min="4" step="1">
+            </div>
+            <div class="field">
+              <label>Marca B-B</label>
+              <input data-key="bb_long_mark" type="number" min="1" step="1">
+            </div>
+            <div class="field">
+              <label>Barras adic. B-B</label>
+              <input data-key="bb_extra_qty" type="number" min="0" step="1">
+            </div>
+            <div class="field">
+              <label>Ø adic. (mm)</label>
+              <input data-key="bb_extra_diam_mm" type="number" min="4" step="1">
+            </div>
+            <div class="field">
+              <label>Marca adic.</label>
+              <input data-key="bb_extra_mark" type="number" min="1" step="1">
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: TRANSVERSAL -->
+        <div class="tab-pane" data-pane="trans">
+          <div class="section-label">Tramos (de arriba hacia abajo)</div>
+          <div id="zones-editor"></div>
+          <button id="btn-add-zone" class="btn btn-sm btn-primary" style="width:100%;justify-content:center">+ Agregar tramo</button>
+          <div id="zone-progress" class="zone-progress"></div>
+
+          <div class="section-label">Opciones y cortes</div>
+          <label class="check-item" style="margin-bottom:8px">
+            <input type="checkbox" data-key="trans_end_turns">
+            Dibujar cierre/remate en extremos de espiral
+          </label>
+          <div class="form-grid">
+            <div class="field">
+              <label>Prof. Corte A-A (cm)</label>
+              <input data-key="sec_aa_offset_cm" type="number" min="0" step="5">
+            </div>
+            <div class="field">
+              <label>Prof. Corte B-B (cm)</label>
+              <input data-key="sec_bb_offset_cm" type="number" min="0" step="10">
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: SEPARADORES -->
+        <div class="tab-pane" data-pane="sep">
+          <div class="section-label">Configuración de separadores</div>
+          <div class="check-grid" style="margin-bottom:10px">
+            <label class="check-item">
+              <input type="checkbox" data-key="sep_enabled">
+              Habilitar separadores
+            </label>
+            <label class="check-item">
+              <input type="checkbox" data-key="sep_draw_marks">
+              Dibujar marcas en vista
+            </label>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Por nivel</label>
+              <input data-key="sep_per_level" type="number" min="0" step="1">
+            </div>
+            <div class="field">
+              <label>Separación vert. (cm)</label>
+              <input data-key="sep_spacing_cm" type="number" min="0" step="10">
+            </div>
+            <div class="field">
+              <label>Total por pilote</label>
+              <input data-key="sep_per_pile" type="number" min="0" step="1">
+            </div>
+            <div class="field">
+              <label>Diámetro sep. (cm)</label>
+              <input data-key="sep_diam_cm" type="number" min="0" step="0.5">
+            </div>
+            <div class="field">
+              <label>Marca / Ref.</label>
+              <input data-key="sep_mark" type="text" placeholder="ej: A9">
+            </div>
+            <div class="field">
+              <label>Etiqueta</label>
+              <input data-key="sep_note" type="text">
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: VISTA -->
+        <div class="tab-pane" data-pane="view">
+          <div class="section-label">Elementos visibles</div>
+          <div class="check-grid">
+            <label class="check-item"><input type="checkbox" data-key="gen_long"> Vista Longitudinal</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_sec_aa"> Corte A-A</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_sec_bb"> Corte B-B</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_dims"> Cotas</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_refs"> Referencias</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_qty_box"> Cuadro Cantidad</label>
+            <label class="check-item"><input type="checkbox" data-key="gen_sep_box"> Cuadro Separad.</label>
+            <label class="check-item"><input type="checkbox" data-key="hatch_enabled"> Relleno (Hatch)</label>
+          </div>
+
+          <div class="section-label">Color relleno (ACI) y patrón</div>
+          <div id="aci-grid" class="aci-grid" style="margin-bottom:8px"></div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Patrón hatch</label>
+              <select data-key="hatch_pattern">
+                <option value="SOLID">SOLID</option>
+                <option value="ANSI31">ANSI31</option>
+                <option value="AR-CONC">AR-CONC</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>N° vista inicial</label>
+              <input data-key="view_num_start" type="number" min="1" step="1">
+            </div>
+            <div class="field">
+              <label>Escala longit.</label>
+              <input data-key="scale_long" type="text" placeholder="1:25">
+            </div>
+            <div class="field">
+              <label>Escala cortes</label>
+              <input data-key="scale_sec" type="text" placeholder="1:20">
+            </div>
+          </div>
+
+          <div class="section-label">Marca de revisión (opcional)</div>
+          <div class="form-grid">
+            <div class="field">
+              <label>N° revisión (Δ)</label>
+              <input data-key="revision_tag" type="text" placeholder="ej: 1">
+            </div>
+            <div class="field form-full">
+              <label>Nota de revisión</label>
+              <input data-key="revision_note" type="text" placeholder="ej: MODIFICACION HORMIGON">
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal Configuracion Global & Lamina -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Configuración Global &amp; Lámina (compartida con AutoCAD)</span>
+        <button id="btn-close-settings" class="btn btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-label">Unidades y capas</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Unidad Model Space (DXF/DWG)</label>
+            <select data-skey="ms_unit">
+              <option value="cm">cm</option>
+              <option value="m">m</option>
+              <option value="mm">mm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Unidad longitudes</label>
+            <select data-skey="len_unit">
+              <option value="cm">cm</option>
+              <option value="m">m</option>
+              <option value="mm">mm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Unidad diámetros</label>
+            <select data-skey="dim_unit">
+              <option value="cm">cm</option>
+              <option value="mm">mm</option>
+              <option value="m">m</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Prefijo capas</label>
+            <input data-skey="layer_prefix" type="text">
+          </div>
+        </div>
+
+        <div class="section-label">Formato de lámina ISO</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Formato</label>
+            <select data-skey="paper_format">
+              <option value="A4">A4 (297×210)</option>
+              <option value="A3">A3 (420×297)</option>
+              <option value="A2">A2 (594×420)</option>
+              <option value="A1">A1 (841×594)</option>
+              <option value="A0">A0 (1189×841)</option>
+              <option value="PERSONALIZADO">Personalizado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Orientación</label>
+            <select data-skey="paper_orient">
+              <option value="H">Horizontal</option>
+              <option value="V">Vertical</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Ancho pers. (mm)</label>
+            <input data-skey="paper_w_mm" type="number" min="100">
+          </div>
+          <div class="field">
+            <label>Alto pers. (mm)</label>
+            <input data-skey="paper_h_mm" type="number" min="100">
+          </div>
+          <div class="field">
+            <label>Separación pilotes MS (cm)</label>
+            <input data-skey="pile_spacing_cm" type="number" min="100">
+          </div>
+          <div class="field">
+            <label>Ancho rótulo (mm)</label>
+            <input data-skey="titleblock_w_mm" type="number" min="0">
+          </div>
+        </div>
+        <label class="check-item" style="margin-top:8px">
+          <input type="checkbox" data-skey="add_titleblock">
+          Incluir rótulo derecho en lámina
+        </label>
+
+        <div class="section-label">Datos del proyecto / rótulo</div>
+        <div class="form-grid">
+          <div class="field form-full">
+            <label>Nombre proyecto / obra</label>
+            <input data-skey="proj_name" type="text">
+          </div>
+          <div class="field">
+            <label>Subtítulo</label>
+            <input data-skey="proj_sub" type="text">
+          </div>
+          <div class="field">
+            <label>Trabajo N°</label>
+            <input data-skey="proj_num" type="text">
+          </div>
+          <div class="field">
+            <label>Autor / Proyectista</label>
+            <input data-skey="proj_author" type="text">
+          </div>
+          <div class="field">
+            <label>Prefijo lámina</label>
+            <input data-skey="proj_sheet_pref" type="text">
+          </div>
+          <div class="field form-full">
+            <label>Notas generales</label>
+            <textarea data-skey="proj_notes" rows="2"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-apply-settings" class="btn btn-primary">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="core.js"></script>
+  <script src="renderer.js"></script>
+  <script src="dxf.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

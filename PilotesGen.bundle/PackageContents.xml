@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="AutoCAD"
+                    Name="Generador de Planos de Pilotes"
+                    Description="Generacion parametrica automatica de planos de pilotes de hormigon armado directamente dentro de AutoCAD (Model Space 1:1 y Layouts con Viewports bloqueados)."
+                    AppVersion="1.0.0"
+                    ProductType="Application"
+                    FriendlyVersion="1.0.0"
+                    SupportedLocales="Enu|Esp"
+                    Author="Ingenieria Civil - Generador Pilotes">
+  <CompanyDetails Name="Generador Pilotes AutoCAD" />
+  <Components Description="AutoLISP / Visual LISP + DCL (AutoCAD 2016-2026+ y AutoCAD LT 2024+)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R20.1" SeriesMax="R26.0" />
+    <ComponentEntry AppName="PilotesGen"
+                    Version="1.0.0"
+                    ModuleName="./Contents/PilotesGen.lsp"
+                    AppDescription="Generador parametrico de pilotes de hormigon armado"
+                    LoadOnCommandInvocation="False"
+                    LoadOnAutoCADStartup="True">
+      <Commands GroupName="PILOTES_GEN_CMDS">
+        <Command Local="PILOTES" Global="PILOTES" />
+        <Command Local="PILOTE_CREAR" Global="PILOTE_CREAR" />
+        <Command Local="PILOTE_EDITAR" Global="PILOTE_EDITAR" />
+        <Command Local="PILOTE_ACTUALIZAR" Global="PILOTE_ACTUALIZAR" />
+        <Command Local="PILOTE_LAYOUT" Global="PILOTE_LAYOUT" />
+        <Command Local="PILOTE_CONFIG" Global="PILOTE_CONFIG" />
+        <Command Local="PILOTE_VERIFICAR" Global="PILOTE_VERIFICAR" />
+        <Command Local="PILOTE_EXP_DXF" Global="PILOTE_EXP_DXF" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+</ApplicationPackage>
